@@ -12,14 +12,16 @@ net, CLASSES, DATA, probs = None, [], None, None
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
 # Mode foto: pakai ONNX (ringan, cocok untuk server gratis) bila ada; kalau tidak, pakai PyTorch.
-# Barcode dan chatbot tetap jalan tanpa model.
-if Path("model/classes.json").exists() and (Path("model/model.onnx").exists() or Path("model/model.pt").exists()):
+# File model dicari di folder model/ lalu di folder utama. Barcode dan chatbot jalan tanpa model.
+MODEL_DIR = next((d for d in (Path("model"), Path(".")) if (d / "classes.json").exists()
+                  and ((d / "model.onnx").exists() or (d / "model.pt").exists())), None)
+if MODEL_DIR is not None:
     from PIL import Image
-    meta = json.load(open("model/classes.json"))
+    meta = json.load(open(MODEL_DIR / "classes.json"))
     CLASSES, DATA = meta["classes"], Path(meta["data_root"])
-    if Path("model/model.onnx").exists():
+    if (MODEL_DIR / "model.onnx").exists():
         import numpy as np, onnxruntime as ort
-        net = ort.InferenceSession("model/model.onnx", providers=["CPUExecutionProvider"])
+        net = ort.InferenceSession(str(MODEL_DIR / "model.onnx"), providers=["CPUExecutionProvider"])
         def probs(img):
             w, h = img.size; sc = 256 / min(w, h)  # setara Resize(256) + CenterCrop(224)
             img = img.resize((max(224, int(w * sc)), max(224, int(h * sc))), Image.BILINEAR)
@@ -34,10 +36,11 @@ if Path("model/classes.json").exists() and (Path("model/model.onnx").exists() or
             net = models.resnet18(); net.fc = nn.Linear(512, len(CLASSES))
         else:
             net = models.mobilenet_v2(); net.classifier[1] = nn.Linear(1280, len(CLASSES))
-        net.load_state_dict(torch.load("model/model.pt", map_location="cpu")); net.eval()
+        net.load_state_dict(torch.load(MODEL_DIR / "model.pt", map_location="cpu")); net.eval()
         prep = T.Compose([T.Resize(256), T.CenterCrop(224), T.ToTensor(), T.Normalize(MEAN, STD)])
         def probs(img):
             with torch.no_grad(): return torch.softmax(net(prep(img).unsqueeze(0)), 1)[0].tolist()
+print("Model foto:", "AKTIF dari " + str(MODEL_DIR) if MODEL_DIR else "TIDAK ditemukan", "| isi folder kerja:", sorted(p.name for p in Path(".").iterdir())[:30], flush=True)
 
 def products():  # dibaca ulang tiap request, edit CSV langsung kebaca
     with open("products.csv", newline="", encoding="utf-8") as f:
@@ -63,7 +66,8 @@ app.add_middleware(CORSMiddleware, allow_origins=[os.getenv("ALLOWED_ORIGIN", "*
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "barcode": True, "photo_model": net is not None, "classes": len(CLASSES), "products": len(products())}
+    return {"ok": True, "barcode": True, "photo_model": net is not None, "classes": len(CLASSES), "products": len(products()),
+            "diagnosis": {"model_dir": str(MODEL_DIR), "folder_model": sorted(p.name for p in Path("model").glob("*")) if Path("model").exists() else None}}
 
 @app.get("/api/barcode/{code}")
 def barcode(code: str):
