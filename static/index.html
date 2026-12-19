@@ -1,0 +1,89 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Maharani Scan</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8"></script>
+<style>
+:root{--bg:#fff;--fg:#1d2a22;--mut:#6b776f;--ac:#1f7a4d;--bd:#d9e0db;--bad:#b3261e;--soft:#eef4f0}
+@media(prefers-color-scheme:dark){:root{--bg:#121714;--fg:#e8efe9;--mut:#93a097;--ac:#4cc38a;--bd:#2a342e;--bad:#ff8a80;--soft:#1b241f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;max-width:520px;margin:auto;padding:12px}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{flex:1;padding:12px 4px;border:1px solid var(--bd);background:none;color:var(--fg);border-radius:10px;font:inherit}
+.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+#cam{border-radius:12px;overflow:hidden;background:#000;min-height:240px}
+video{width:100%;display:block}
+#out{margin-top:12px;border:1px solid var(--bd);border-radius:12px;padding:12px;display:flex;gap:12px;align-items:center;min-height:96px}
+#out img{width:96px;height:96px;object-fit:cover;border-radius:8px;background:var(--bd)}
+h2{margin:0 0 4px;font-size:1.2rem}.mut{color:var(--mut);margin:2px 0}.stok{font-weight:700;font-size:1.1rem}.low{color:var(--bad)}
+#log{height:55vh;overflow-y:auto;border:1px solid var(--bd);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.b{padding:8px 12px;border-radius:12px;max-width:85%;white-space:pre-wrap}
+.me{align-self:flex-end;background:var(--ac);color:#fff}.bot{align-self:flex-start;background:var(--soft)}
+.wait{color:var(--mut);font-style:italic}.err{color:var(--bad);border:1px solid var(--bad)}
+.row{display:flex;gap:8px;margin-top:8px}.row input{flex:1;padding:12px;border:1px solid var(--bd);border-radius:10px;background:none;color:var(--fg);font:inherit}
+.row button{padding:0 18px;border:0;border-radius:10px;background:var(--ac);color:#fff;font:inherit}.row button:disabled{opacity:.5}
+</style></head><body>
+<div class="tabs"><button id="tP" class="on">Foto</button><button id="tB">Barcode</button><button id="tC">Asisten</button></div>
+<div id="scan"><div id="cam"><video id="v" autoplay playsinline muted></video><div id="reader" style="display:none"></div></div>
+<div id="out"><span class="mut">Arahkan kamera ke produk.</span></div>
+<div style="margin-top:10px"><button id="up" style="width:100%;padding:12px;border:1px dashed var(--bd);background:none;color:var(--fg);border-radius:10px;font:inherit">Upload gambar (tanpa kamera)</button><input type="file" id="file" accept="image/*" hidden></div><div id="filereader" style="display:none"></div></div>
+<div id="chat" style="display:none"><div id="log"><div class="b bot">Halo! Tanya stok atau info produk toko ya.</div></div>
+<div class="row"><input id="msg" maxlength="500" placeholder="Contoh: stok kopi robusta berapa?"><button id="send">Kirim</button></div></div>
+<script>
+const $=s=>document.querySelector(s),v=$('#v'),out=$('#out'),hist=[];
+let stream,timer,qr,busy=false,last='',lastT=0,mode='tP',holdUntil=0;
+function alt(d){return d.alternatives&&d.alternatives.length?`<p class="mut" style="font-size:.85rem">Kandidat: ${d.alternatives.map(a=>a.name+' '+Math.round(a.confidence*100)+'%').join(', ')}</p>`:''}
+function show(d){
+  if(!d.found){out.innerHTML=`<div><span class="mut">${d.message}</span>${alt(d)}</div>`;return}
+  const low=d.stock<=10;
+  out.innerHTML=`<img src="${d.image}" alt=""><div><h2>${d.name}</h2><p class="mut">Jenis: ${d.type||'-'}</p>
+  <p class="stok ${low?'low':''}">Sisa stok: ${d.stock}${low?' (menipis)':''}</p>
+  ${d.confidence?`<p class="mut">Keyakinan ${Math.round(d.confidence*100)}%</p>`:''}${d.confidence&&d.confidence<.7?alt(d):''}</div>`}
+async function snap(){
+  if(busy||Date.now()<holdUntil||!v.videoWidth)return;busy=true;
+  const c=document.createElement('canvas');c.width=320;c.height=320*v.videoHeight/v.videoWidth;
+  c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+  c.toBlob(async b=>{const f=new FormData();f.append('file',b,'f.jpg');
+    try{show(await (await fetch('/api/predict',{method:'POST',body:f})).json())}
+    catch(e){out.innerHTML='<span class="mut">Gagal terhubung ke server.</span>'}
+    busy=false},'image/jpeg',.8)}
+async function stop(){clearInterval(timer);stream&&stream.getTracks().forEach(t=>t.stop());stream=null;
+  if(qr){try{await qr.stop()}catch(e){}}}
+function tab(id,scan){mode=id;['tP','tB','tC'].forEach(t=>$('#'+t).className=t===id?'on':'');
+  $('#scan').style.display=scan?'block':'none';$('#chat').style.display=scan?'none':'block'}
+async function photo(){await stop();tab('tP',1);$('#reader').style.display='none';v.style.display='block';
+  out.innerHTML='<span class="mut">Menyalakan kamera...</span>';
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.srcObject=stream;
+    out.innerHTML='<span class="mut">Arahkan kamera ke produk.</span>';timer=setInterval(snap,1500)}
+  catch(e){out.textContent='Kamera tidak bisa dibuka. Izinkan akses kamera (butuh HTTPS atau localhost).'}}
+async function bar(){await stop();tab('tB',1);v.style.display='none';$('#reader').style.display='block';
+  out.innerHTML='<span class="mut">Arahkan kamera ke barcode (zoom gambar barcode sebesar mungkin).</span>';
+  const F=Html5QrcodeSupportedFormats;
+  qr=new Html5Qrcode('reader',{formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.CODE_128],experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
+  try{await qr.start({facingMode:'environment'},{fps:10,qrbox:(w,h)=>({width:Math.floor(w*.9),height:Math.floor(Math.min(w,h)*.45)})},async code=>{
+    if(code===last&&Date.now()-lastT<3000)return;last=code;lastT=Date.now();
+    try{show(await (await fetch('/api/barcode/'+encodeURIComponent(code))).json())}
+    catch(e){out.innerHTML='<span class="mut">Gagal terhubung ke server.</span>'}})}
+  catch(e){out.textContent='Kamera tidak bisa dibuka.'}}
+async function chatTab(){await stop();tab('tC',0)}
+function bubble(t,cls){const d=document.createElement('div');d.className='b '+cls;d.textContent=t;$('#log').appendChild(d);d.scrollIntoView({block:'end'});return d}
+async function send(){
+  const t=$('#msg').value.trim();if(!t||$('#send').disabled)return;
+  $('#msg').value='';bubble(t,'me');const w=bubble('Asisten sedang mengetik...','bot wait');$('#send').disabled=true;
+  try{
+    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t,history:hist.slice(-6)})});
+    const d=await r.json();
+    if(d.ok){w.className='b bot';w.textContent=d.reply;hist.push({role:'user',text:t},{role:'model',text:d.reply})}
+    else{w.className='b bot err';w.textContent=(d.error&&d.error.message)||'Terjadi kesalahan.'}
+  }catch(e){w.className='b bot err';w.textContent='Gagal terhubung ke server.'}
+  $('#send').disabled=false}
+$('#up').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  holdUntil=Date.now()+8000;out.innerHTML='<span class="mut">Memproses gambar...</span>';
+  try{
+    if(mode==='tB'){const q=new Html5Qrcode('filereader');
+      try{const code=await q.scanFile(f,false);show(await (await fetch('/api/barcode/'+encodeURIComponent(code))).json())}
+      catch(err){out.innerHTML='<span class="mut">Barcode tidak terbaca di gambar ini. Coba gambar yang lebih jelas dan besar.</span>'}}
+    else{const fd=new FormData();fd.append('file',f);show(await (await fetch('/api/predict',{method:'POST',body:fd})).json())}
+  }catch(err){out.innerHTML='<span class="mut">Gagal terhubung ke server.</span>'}};
+$('#tP').onclick=photo;$('#tB').onclick=bar;$('#tC').onclick=chatTab;
+$('#send').onclick=send;$('#msg').onkeydown=e=>{if(e.key==='Enter')send()};
+photo();
+</script></body></html>

@@ -1,0 +1,30 @@
+[
+  {
+    "config": "A. MobileNetV2 + augmentasi, lr 1e-3",
+    "arch": "mobilenet_v2",
+    "val_f1": 0.9405,
+    "test_acc": 0.8056,
+    "test_f1": 0.8066
+  },
+  {
+    "config": "B. MobileNetV2 tanpa augmentasi, lr 1e-3",
+    "arch": "mobilenet_v2",
+    "val_f1": 0.9157,
+    "test_acc": 0.7778,
+    "test_f1": 0.7691
+  },
+  {
+    "config": "C. ResNet18 + augmentasi, lr 1e-3",
+    "arch": "resnet18",
+    "val_f1": 0.8372,
+    "test_acc": 0.7222,
+    "test_f1": 0.7027
+  },
+  {
+    "config": "D. MobileNetV2 + augmentasi, lr 1e-4",
+    "arch": "mobilenet_v2",
+    "val_f1": 0.5493,
+    "test_acc": 0.4722,
+    "test_f1": 0.4394
+  }
+]
