@@ -1,5 +1,8 @@
 # Maharani Scan: Scanner Produk dan Asisten Toko (bagian AI)
 
+Demo : https://maharani-scan-e95cd.containers.snapdeploy.app
+Uji API langsung : https://maharani-scan-e95cd.containers.snapdeploy.app/docs
+
 Fitur AI untuk **Maharani POS & Manajemen Konsinyasi** (A26-CS097): kasir/pemilik UMKM mengenali produk lewat kamera (foto atau barcode) dan bertanya stok lewat chatbot.
 
 ## 1. Masalah yang diselesaikan
